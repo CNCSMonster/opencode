@@ -318,6 +318,7 @@ export function OpenInAppContextMenuV2(
   }>,
 ) {
   const state = props.state
+  const ctx = usePlugin()
 
   if (!state) return props.children
   const [open, setOpen] = createSignal(false)
@@ -338,58 +339,71 @@ export function OpenInAppContextMenuV2(
   }
 
   return (
-    <Show when={state.canOpen()} fallback={props.children}>
-      <Menu.Context
-        modal={false}
-        onOpenChange={(next) => {
-          setOpen(next)
+    <Menu.Context
+      modal={false}
+      onOpenChange={(next) => {
+        setOpen(next)
 
-          if (!next) clearHover()
+        if (!next) clearHover()
+      }}
+    >
+      <Menu.Context.Trigger
+        as="div"
+        class="h-full w-full flex flex-col min-h-0 flex-1"
+        classList={{ "min-w-max": !props.fit, "min-w-0": props.fit }}
+        data-slot="file-tree-v2-context-trigger"
+        data-context-menu-open={open() ? "" : undefined}
+        on:contextmenu={{
+          capture: true,
+          handleEvent(event: MouseEvent) {
+            clearHover()
+            const next = props.resolvePath(event)
+
+            if (!next) {
+              closeMenu()
+              event.preventDefault()
+              event.stopPropagation()
+
+              return
+            }
+
+            for (const target of event.composedPath()) {
+              if (
+                target instanceof HTMLElement &&
+                (target.dataset.type === "item" || target.dataset.slot === "file-tree-v2-row")
+              ) {
+                hoveredRow = target
+                target.dataset.itemContextHover = "true"
+                break
+              }
+            }
+
+            setPath(next)
+          },
         }}
       >
-        <Menu.Context.Trigger
-          as="div"
-          class="h-full w-full flex flex-col min-h-0 flex-1"
-          classList={{ "min-w-max": !props.fit, "min-w-0": props.fit }}
-          data-slot="file-tree-v2-context-trigger"
-          data-context-menu-open={open() ? "" : undefined}
-          on:contextmenu={{
-            capture: true,
-            handleEvent(event: MouseEvent) {
-              clearHover()
-              const next = props.resolvePath(event)
-
-              if (!next) {
-                closeMenu()
-                event.preventDefault()
-                event.stopPropagation()
-
-                return
-              }
-
-              for (const target of event.composedPath()) {
-                if (
-                  target instanceof HTMLElement &&
-                  (target.dataset.type === "item" || target.dataset.slot === "file-tree-v2-row")
-                ) {
-                  hoveredRow = target
-                  target.dataset.itemContextHover = "true"
-                  break
-                }
-              }
-
-              setPath(next)
-            },
-          }}
-        >
-          {props.children}
-        </Menu.Context.Trigger>
-        <Menu.Context.Portal>
-          <Menu.Context.Content class="open-in-app-v2-menu">
+        {props.children}
+      </Menu.Context.Trigger>
+      <Menu.Context.Portal>
+        <Menu.Context.Content class="open-in-app-v2-menu">
+          <Show
+            when={state.canOpen()}
+            fallback={
+              <Menu.Item
+                onSelect={() => {
+                  closeMenu()
+                  state.copyPath(path())
+                }}
+              >
+                <Icon name="copy" class="text-icon-weak" />
+                {ctx.t("open.copyPath")}
+              </Menu.Item>
+            }
+          >
             <OpenInAppMenuItemsV2 state={state} path={path} reveal selection={false} close={closeMenu} />
-          </Menu.Context.Content>
-        </Menu.Context.Portal>
-      </Menu.Context>
-    </Show>
+          </Show>
+        </Menu.Context.Content>
+      </Menu.Context.Portal>
+    </Menu.Context>
   )
 }
